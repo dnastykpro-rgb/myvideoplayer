@@ -14,11 +14,32 @@
       align-items: center;
       min-height: 100vh;
       font-family: sans-serif;
+      overscroll-behavior-y: contain; /* Отключает обновление страницы свайпом вниз */
     }
     .player-container {
       width: 90%;
       max-width: 800px;
       text-align: center;
+      background-color: #0f0f0f;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    /* Стили для полноэкранного режима */
+    .player-container:fullscreen {
+      width: 100vw;
+      height: 100vh;
+      max-width: none;
+      background-color: #000;
+    }
+    .player-container:fullscreen video {
+      max-height: calc(100vh - 70px);
+      width: 100%;
+      border-radius: 0;
+    }
+    .player-container:fullscreen .upload-box {
+      display: none;
     }
     .upload-box {
       margin-bottom: 16px;
@@ -47,12 +68,16 @@
       border-radius: 8px;
       box-shadow: 0 4px 20px rgba(0,0,0,0.6);
       display: none;
+      touch-action: none; /* Чтобы страница не дергалась при свайпе по видео */
+      cursor: grab;
     }
     .controls {
       margin-top: 14px;
+      margin-bottom: 10px;
       display: none;
       gap: 10px;
       justify-content: center;
+      flex-wrap: wrap;
     }
     button {
       padding: 10px 20px;
@@ -76,7 +101,7 @@
 </head>
 <body>
 
-  <div class="player-container">
+  <div class="player-container" id="playerContainer">
     <div class="upload-box">
       <label for="videoInput" class="upload-label">Выбрать видеофайл</label>
       <input type="file" id="videoInput" accept="video/*">
@@ -88,19 +113,46 @@
     <div class="controls" id="controls">
       <button id="playPauseBtn">Воспроизвести</button>
       <button id="muteBtn">Звук: Вкл</button>
+      <button id="fullscreenBtn">На весь экран</button>
     </div>
   </div>
 
   <script>
+    const playerContainer = document.getElementById('playerContainer');
     const videoInput = document.getElementById('videoInput');
     const video = document.getElementById('myVideo');
     const controls = document.getElementById('controls');
     const playPauseBtn = document.getElementById('playPauseBtn');
     const muteBtn = document.getElementById('muteBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
     const fileName = document.getElementById('fileName');
 
     let supposedCurrentTime = 0;
     let currentBlobUrl = null;
+    let startY = 0;
+
+    // Функции входа и выхода из полноэкранного режима
+    function enterFullscreen() {
+      if (!document.fullscreenElement) {
+        if (playerContainer.requestFullscreen) {
+          playerContainer.requestFullscreen();
+        } else if (playerContainer.webkitRequestFullscreen) {
+          playerContainer.webkitRequestFullscreen();
+        } else if (video.webkitEnterFullscreen) {
+          video.webkitEnterFullscreen();
+        }
+      }
+    }
+
+    function exitFullscreen() {
+      if (document.fullscreenElement) {
+        if (document.exitFullscreen) {
+          document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      }
+    }
 
     // Загрузка выбранного пользователем видео
     videoInput.addEventListener('change', (event) => {
@@ -136,6 +188,53 @@
     muteBtn.addEventListener('click', () => {
       video.muted = !video.muted;
       muteBtn.textContent = video.muted ? 'Звук: Выкл' : 'Звук: Вкл';
+    });
+
+    // Кнопка полного экрана
+    fullscreenBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        enterFullscreen();
+      } else {
+        exitFullscreen();
+      }
+    });
+
+    // Свайп вверх и вниз на телефоне (касания)
+    video.addEventListener('touchstart', (e) => {
+      startY = e.touches[0].clientY;
+    }, { passive: true });
+
+    video.addEventListener('touchend', (e) => {
+      const endY = e.changedTouches[0].clientY;
+      const diffY = startY - endY;
+
+      // Потянули вверх больше чем на 50 пикселей -> полный экран
+      if (diffY > 50) {
+        enterFullscreen();
+      }
+      // Потянули вниз больше чем на 50 пикселей -> выход из полного экрана
+      else if (diffY < -50) {
+        exitFullscreen();
+      }
+    }, { passive: true });
+
+    // Потягивание мышкой вверх/вниз на ПК
+    video.addEventListener('mousedown', (e) => {
+      startY = e.clientY;
+    });
+
+    video.addEventListener('mouseup', (e) => {
+      const diffY = startY - e.clientY;
+      if (diffY > 50) {
+        enterFullscreen();
+      } else if (diffY < -50) {
+        exitFullscreen();
+      }
+    });
+
+    // Меняем текст кнопки при изменении состояния экрана
+    document.addEventListener('fullscreenchange', () => {
+      fullscreenBtn.textContent = document.fullscreenElement ? 'Свернуть' : 'На весь экран';
     });
 
     // Отслеживание текущего времени
